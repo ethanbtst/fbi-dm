@@ -12,7 +12,7 @@
 ![Custom](./assets/custom.gif)
 
 ## Why do this?
-I saw this reddit [reddit post](https://www.reddit.com/r/Gentoo/comments/1g63itl/does_anyone_know_how_to_recreate_this/) that showed a neat little image and promptr
+I saw this [reddit post](https://www.reddit.com/r/Gentoo/comments/1g63itl/does_anyone_know_how_to_recreate_this/) that showed a neat little image and prompt
 during the boot process. Being a Touhou fan and someone who likes to make things look
 cool, I went ahead and tried to make something.
 
@@ -70,6 +70,8 @@ date            = strftime format
 time            = strftime format
 battery         = bool
 brightness      = bool
+
+timeout         = seconds of inactivity before blanking monitors
 ```
 
 ## Todo

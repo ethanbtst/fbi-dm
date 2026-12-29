@@ -3,6 +3,7 @@
 #include <termios.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <signal.h>
 #include "fb_canvas.h"
 
 typedef struct {
@@ -60,4 +61,5 @@ extern cursor *cur;
 extern struct termios current_term;
 extern struct termios saved_term;
 extern size_t cur_buff;
+extern volatile sig_atomic_t input_activity;
 #endif

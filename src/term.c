@@ -171,6 +171,9 @@ void key_loop(input_buffer *input_buffers, size_t input_count)
         int ch = readkey();
         bool input_changed = false;
 
+        if (ch != EOF)
+            input_activity = 1;
+
         switch (ch) {
         case '\n':
             cur_buff++;

@@ -76,6 +76,11 @@ void set_cursors_info(int start_row, int start_col, int line_count_down)
 
 void print_all_info(input_buffer *input_buffers, size_t input_count)
 {
+    // Force dynamic lines to be redrawn even if their cached text is
+    // unchanged, since the screen may have been cleared since last draw
+    for (int i = 0; i < DYNAMIC_INFO_COUNT; ++i)
+        dynamic_info_cache_valid[i] = false;
+
     if (move(info_curs[CUR_TOP_TEXT].row, info_curs[CUR_TOP_TEXT].col))
         printf("%s", opt_top_text);
     if (move(info_curs[CUR_HOSTNAME].row, info_curs[CUR_HOSTNAME].col))

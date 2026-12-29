@@ -14,6 +14,7 @@
 #include "config.h"
 #include "sessions.h"
 #include "info.h"
+#include "blank.h"
 #define CANVAS_IMPLEMENTATION
 #include "fb_canvas.h"
 
@@ -84,31 +85,45 @@ object pane = {
 static void delay_frame(const struct timespec *start,
                         const struct timespec *stop);
 
+static void paint_screen(input_buffer *buffers)
+{
+    clear();
+    printf("\033[2J\033[H");
+    fflush(stdout);
+
+    for (int i = 0; i < sysconf(_SC_NPROCESSORS_ONLN); ++i)
+        draw2drectangle_texture(4 + i * small_img.w, 0, small_img.w,
+                                small_img.h, &small_img);
+    present();
+
+    render_object(&pane);
+    present_region(pane_region_x, pane_region_y, pane_region_width,
+                   pane_region_height);
+    print_all_info(buffers, 2);
+}
+
 static void *display_loop(void *input_buffers)
 {
     input_buffer *buffers = input_buffers;
     pane.texture = &large_img;
     float d_angle = (2.0 * M_PI) / (opt_rot_period * FPS);
     bool first_frame = true;
+    bool blanked = false;
     time_t last_info_update = 0;
+    struct timespec last_activity;
+    clock_gettime(CLOCK_MONOTONIC, &last_activity);
 
     while (display_running) {
         struct timespec start, stop;
         clock_gettime(CLOCK_MONOTONIC, &start);
 
         if (first_frame) {
-            clear();
-            for (int i = 0; i < sysconf(_SC_NPROCESSORS_ONLN); ++i)
-                draw2drectangle_texture(4 + i * small_img.w, 0, small_img.w,
-                                        small_img.h, &small_img);
-            present();
-
+            paint_screen(buffers);
             if (opt_spin)
                 rotate_object(&pane, 0.0f, d_angle, 0.0f);
             render_object(&pane);
             present_region(pane_region_x, pane_region_y, pane_region_width,
                            pane_region_height);
-            print_all_info(buffers, 2);
             last_info_update = time(NULL);
             first_frame = false;
         } else if (opt_spin) {
@@ -126,6 +141,32 @@ static void *display_loop(void *input_buffers)
             last_info_update = now;
         }
 
+        if (opt_blank_timeout > 0) {
+            if (input_activity) {
+                input_activity = 0;
+                clock_gettime(CLOCK_MONOTONIC, &last_activity);
+                if (blanked) {
+                    unblank_monitors();
+                    blanked = false;
+                    paint_screen(buffers);
+                    last_info_update = time(NULL);
+                }
+            }
+
+            struct timespec idle_check;
+            clock_gettime(CLOCK_MONOTONIC, &idle_check);
+            double idle_seconds = difftime(idle_check.tv_sec,
+                                           last_activity.tv_sec) +
+                                  (idle_check.tv_nsec - last_activity.tv_nsec) /
+                                      1e9;
+            if (idle_seconds >= (double)opt_blank_timeout) {
+                if (!blanked) {
+                    blank_monitors();
+                    blanked = true;
+                }
+            }
+        }
+
         clock_gettime(CLOCK_MONOTONIC, &stop);
         delay_frame(&start, &stop);
     }
@@ -136,6 +177,8 @@ static void *keyboard_loop(void *buffers)
 {
     key_loop(buffers, 2);
     display_running = 0;
+    unblank_monitors();
+    input_activity = 1;
     return NULL;
 }
 

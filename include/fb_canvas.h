@@ -407,6 +407,9 @@ void clear()
         for (size_t i = 0; i < pixel_count; ++i)
             canvas.depth_buffer[i] = INFINITY;
     }
+
+    printf("\033[2J\033[H");
+    fflush(stdout);
 }
 
 static bool clip_canvas_region(int x, int y, int width, int height, int *x0,

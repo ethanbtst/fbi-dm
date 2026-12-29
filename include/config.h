@@ -11,6 +11,7 @@ extern int opt_big_max_h;
 extern int opt_big_max_w;
 extern bool opt_spin;
 extern float opt_rot_period;
+extern int opt_blank_timeout;
 
 extern bool opt_hostname;
 extern bool opt_kernel;

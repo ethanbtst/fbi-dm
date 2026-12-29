@@ -16,6 +16,7 @@ int opt_big_max_h;
 int opt_big_max_w;
 bool opt_spin;
 float opt_rot_period;
+int opt_blank_timeout;
 
 bool opt_hostname;
 bool opt_kernel;
@@ -35,6 +36,7 @@ void default_config()
     opt_big_max_w = 200;
     opt_spin = false;
     opt_rot_period = 4.0f;
+    opt_blank_timeout = 180;
 
     strcpy(opt_top_text, "Welcome!");
     opt_hostname = true;
@@ -82,6 +84,21 @@ static void set_rotation_period(const char *value)
     opt_rot_period = period;
 }
 
+static void set_blank_timeout(const char *value)
+{
+    char *end;
+    errno = 0;
+    long timeout = strtol(value, &end, 10);
+    if (errno == ERANGE || end == value || *end != '\0' || timeout < 0) {
+        fprintf(stderr,
+                "Invalid blank_timeout '%s'; expected non-negative seconds\n",
+                value);
+        return;
+    }
+
+    opt_blank_timeout = (int)timeout;
+}
+
 void get_config()
 {
     FILE *fd = fopen("/etc/fbi-dm/config.ini", "r");
@@ -121,6 +138,9 @@ void get_config()
 
         if (strcmp(option, "rotation_period") == 0)
             set_rotation_period(value);
+
+        if (strcmp(option, "timeout") == 0)
+            set_blank_timeout(value);
 
         if (strcmp(option, "top_text") == 0)
             strcpy(opt_top_text, value);
