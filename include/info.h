@@ -26,14 +26,6 @@ enum {
 
 extern cursor info_curs[CUR_NUM_MAX];
 
-
-
-
-static bool update_dynamic_line(int cache_index, int cursor_index,
-                                const char *line);
-
-static bool read_battery_info(char *line, size_t line_size);
-
 // Stores where information is placed into `cursor info_curs[]`
 void set_cursors_info(int start_row, int start_col, int line_count_down);
 
@@ -51,11 +43,7 @@ void restore_input_cursor(input_buffer *input_buffers, size_t input_count);
 
 void file_info(char *filename, char *in_fmt, char *out_fmt);
 
-void time_info(char *name, char *fmt);
-
 void session_info(session *sessions, int session_cur, int count);
-
-void battery_info();
 
 void set_brightness_values();
 

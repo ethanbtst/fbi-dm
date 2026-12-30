@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <signal.h>
-#include "fb_canvas.h"
+#include "canvas.h"
 
 typedef struct {
     char *name;
@@ -29,15 +29,11 @@ int readkey(void);
 
 // Queries the terminal for the current cursor position
 cursor get_cur(void);
-#define get_row() get_cur().row
-#define get_col() get_cur().col
 
 void cleanup(texture *textures[], int texture_count, struct termios *term,
              buffer *buffer);
 
 void key_loop(input_buffer *input_buffers, size_t input_count);
-
-void toggle_echo(bool enabled);
 
 #define KEY_BACKSPACE 127
 #define KEY_LEFT 0x101
@@ -48,14 +44,6 @@ void toggle_echo(bool enabled);
 #define KEY_F4 0x106
 #define clear_line() printf("\x1b[K")
 #define move(row, col) move_cur(cur, row, col)
-#define echo()             \
-    {                      \
-        toggle_echo(true); \
-    }
-#define no_echo()           \
-    {                       \
-        toggle_echo(false); \
-    }
 
 extern cursor *cur;
 extern struct termios current_term;

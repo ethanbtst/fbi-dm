@@ -9,21 +9,12 @@
 #include "sessions.h"
 #include "info.h"
 #include "config.h"
+#include "fb_backend.h"
 
 cursor *cur = &(cursor){ 1, 1 };
 struct termios current_term;
 struct termios saved_term;
 size_t cur_buff = 0;
-
-void toggle_echo(bool enabled)
-{
-    if (enabled)
-        current_term.c_lflag |= ECHO;
-    else
-        current_term.c_lflag &= ~ECHO;
-
-    tcsetattr(STDIN_FILENO, TCSANOW, &current_term);
-}
 
 void setup_term()
 {

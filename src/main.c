@@ -9,16 +9,16 @@
 #include <sys/ioctl.h>
 #include <pthread.h>
 #include <signal.h>
+#include <math.h>
 
 #include "pam.h"
 #include "config.h"
 #include "sessions.h"
 #include "info.h"
 #include "blank.h"
-#define CANVAS_IMPLEMENTATION
-#include "fb_canvas.h"
-
-#define FPS 50
+#include "drm_backend.h"
+#include "fb_backend.h"
+#include "canvas.h"
 
 pthread_t keyThread, displayThread;
 static volatile sig_atomic_t display_running;
@@ -29,11 +29,15 @@ static int pane_region_y;
 static int pane_region_width;
 static int pane_region_height;
 
+// Font height in pixels, needed to map console text rows back to
+// framebuffer regions when re-syncing after a console redraw.
+static int g_font_height = 0;
+
 vertex pane_vertices[8] = {
-    { 1.0f, -1.0f, 0.0f },      { -1.0f, -1.0f, 0.0f },
-    { -1.0f, 1.0f, 0.0f },      { 1.0f, 1.0f, 0.0f },
+    { 1.0f, -1.0f, 0.0 },      { -1.0f, -1.0f, 0.0f },
+    { -1.0f, 1.0f, 0.0 },      { 1.0f,   1.0f, 0.0f },
     { 1.0f, -1.0f, 0.000001f }, { -1.0f, -1.0f, 0.000001f },
-    { -1.0f, 1.0f, 0.000001f }, { 1.0f, 1.0f, 0.000001f },
+    { -1.0f, 1.0f, 0.000001f }, { 1.0f,   1.0f, 0.000001f },
 };
 
 triangle pane_triangles[] = {
@@ -85,28 +89,93 @@ object pane = {
 static void delay_frame(const struct timespec *start,
                         const struct timespec *stop);
 
+// Copies the framebuffer regions occupied by console text back into the
+// back buffer, so a subsequent present() does not overwrite the glyphs the
+// console just drew.
+static void sync_text_regions(void)
+{
+    if (canvas.fbp == NULL || canvas.back_buffer == NULL ||
+        g_font_height <= 0)
+        return;
+
+    size_t bytes_per_pixel = (size_t)(canvas.bpp / 8);
+    if (bytes_per_pixel == 0)
+        return;
+
+    // Sync only the rows that may contain console text: from the first
+    // info row down to the input rows (controls_row + 2 + number of input
+    // buffers). Rows above the info area hold the small images, which the
+    // console never touches, so they must not be synced.
+    //
+    // The console's cursor rows are 1-based, so console row N occupies
+    // framebuffer rows (N-1) * font_height .. N * font_height. Using the
+    // 0-based formula here would sync the wrong band and leave the top
+    // text row's glyphs to be overwritten by the next present().
+    int first_row = info_curs[CUR_TOP_TEXT].row;
+    if (first_row < 0)
+        first_row = info_curs[CUR_HOSTNAME].row;
+    if (first_row < 0)
+        return;
+    int last_row = info_curs[CUR_INPUT].row + 2;
+    first_row -= 1;
+    last_row -= 1;
+
+    for (int row = first_row; row <= last_row; ++row) {
+        if (row < 0)
+            continue;
+        int y0 = row * g_font_height;
+        int y1 = y0 + g_font_height;
+        if (y0 < 0)
+            y0 = 0;
+        if (y1 > canvas.h)
+            y1 = canvas.h;
+        if (y0 >= y1)
+            continue;
+        for (int y = y0; y < y1; ++y) {
+            size_t offset = (size_t)y * (size_t)canvas.line_length;
+            size_t row_bytes =
+                (size_t)canvas.w * bytes_per_pixel;
+            if (offset + row_bytes > (size_t)canvas.screensize)
+                row_bytes = (size_t)canvas.screensize - offset;
+            memcpy(canvas.back_buffer + offset, canvas.fbp + offset,
+                   row_bytes);
+        }
+    }
+}
+
 static void paint_screen(input_buffer *buffers)
 {
     clear();
-    printf("\033[2J\033[H");
-    fflush(stdout);
 
     for (int i = 0; i < sysconf(_SC_NPROCESSORS_ONLN); ++i)
         draw2drectangle_texture(4 + i * small_img.w, 0, small_img.w,
                                 small_img.h, &small_img);
-    present();
 
     render_object(&pane);
-    present_region(pane_region_x, pane_region_y, pane_region_width,
-                   pane_region_height);
+
+    // Present everything in one shot: the console redraws text into the
+    // framebuffer asynchronously, so a full present() here would race with
+    // it and wipe the small images. A single memcpy at the end avoids that.
+    present();
     print_all_info(buffers, 2);
+
+    // Re-present after the console has processed the text output: on some
+    // drivers (e.g. amdgpu) the console redraws its glyphs into the shared
+    // framebuffer asynchronously, which can erase image regions that were
+    // not part of any text line. Copy the back buffer back once more to
+    // restore them, but first re-sync the text regions from the framebuffer
+    // so the console's freshly drawn glyphs are not overwritten.
+    struct timespec ts = { 0, 50 * 1000 * 1000 }; // 50 ms
+    nanosleep(&ts, NULL);
+    sync_text_regions();
+    present();
 }
 
 static void *display_loop(void *input_buffers)
 {
     input_buffer *buffers = input_buffers;
     pane.texture = &large_img;
-    float d_angle = (2.0 * M_PI) / (opt_rot_period * FPS);
+    float d_angle = (2.0 * M_PI) / (opt_rot_period * (float)opt_fps);
     bool first_frame = true;
     bool blanked = false;
     time_t last_info_update = 0;
@@ -185,7 +254,7 @@ static void *keyboard_loop(void *buffers)
 static void delay_frame(const struct timespec *start,
                         const struct timespec *stop)
 {
-    const long frame_ns = 1000000000L / FPS;
+    const long frame_ns = 1000000000L / opt_fps;
     long elapsed_ns = (stop->tv_sec - start->tv_sec) * 1000000000L +
                       stop->tv_nsec - start->tv_nsec;
     long remaining_ns = frame_ns - elapsed_ns;
@@ -210,7 +279,15 @@ int main()
     if (strcmp(opt_big_pic, "distro") == 0)
         set_distro_logo();
 
-    if (!create_buffer(&canvas, "/dev/fb0")) {
+    // Initialize the selected backend
+    bool backend_ok = false;
+    if (strcmp(opt_backend, "drm") == 0) {
+        backend_ok = create_buffer_drm(&canvas, NULL);
+    } else {
+        backend_ok = create_buffer(&canvas, "/dev/fb0");
+    }
+
+    if (!backend_ok) {
         tcsetattr(STDIN_FILENO, TCSANOW, &saved_term);
         return 1;
     }
@@ -245,9 +322,9 @@ int main()
         return 1;
     }
 
-    int font_height = canvas.h / w.ws_row;
     int font_width = canvas.w / w.ws_col;
-    if (font_height == 0 || font_width == 0) {
+    g_font_height = canvas.h / w.ws_row;
+    if (g_font_height == 0 || font_width == 0) {
         fprintf(stderr,
                 "Framebuffer is too small for the terminal dimensions\n");
         cleanup((texture *[]){ &small_img, &large_img }, 2, &saved_term,
@@ -260,7 +337,7 @@ int main()
         pane_vertices[i].x *= image_aspect;
 
     int info_rows = info_rows_before_controls();
-    float min_image_height = (float)info_rows * (float)font_height;
+    float min_image_height = (float)info_rows * (float)g_font_height;
     float img_height = fmaxf((float)large_img.h, min_image_height);
     float pane_height = img_height;
     float pane_width = pane_height * image_aspect;
@@ -281,8 +358,8 @@ int main()
     pane_region_width = (int)ceilf(pane_width);
     pane_region_height = (int)ceilf(img_height);
 
-    int info_start_row = (small_img.h / font_height) + 2;
-    int controls_row = (int)((pane_top + img_height) / font_height) + 2;
+    int info_start_row = (small_img.h / g_font_height) + 2;
+    int controls_row = (int)((pane_top + img_height) / g_font_height) + 2;
     int min_controls_row = info_start_row + info_rows;
     if (controls_row < min_controls_row)
         controls_row = min_controls_row;

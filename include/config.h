@@ -11,7 +11,6 @@ extern int opt_big_max_h;
 extern int opt_big_max_w;
 extern bool opt_spin;
 extern float opt_rot_period;
-extern int opt_blank_timeout;
 
 extern bool opt_hostname;
 extern bool opt_kernel;
@@ -20,6 +19,10 @@ extern char opt_date[255];
 extern char opt_time[255];
 extern bool opt_battery;
 extern bool opt_brightness;
+
+extern int opt_blank_timeout;
+extern char opt_backend[32];
+extern int opt_fps;
 
 void default_config(void);
 void set_distro_logo(void);

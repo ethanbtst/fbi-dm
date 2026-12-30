@@ -7,6 +7,10 @@
 #include "sessions.h"
 #include "config.h"
 
+static bool update_dynamic_line(int cache_index, int cursor_index,
+                                const char *line);
+static bool read_battery_info(char *line, size_t line_size);
+
 char info_buff[255];
 int brightness_delta;
 int max_brightness;
@@ -252,24 +256,6 @@ void file_info(char *filename, char *in_fmt, char *out_fmt)
     fscanf(fd, in_fmt, info_buff);
     fclose(fd);
     printf(out_fmt, info_buff);
-}
-
-void time_info(char *name, char *fmt)
-{
-    time_t t;
-    struct tm *tmp;
-    time(&t);
-    tmp = localtime(&t);
-
-    strftime(info_buff, sizeof(info_buff), fmt, tmp);
-    printf("%s: %s", name, info_buff);
-}
-
-void battery_info()
-{
-    char line[255];
-    if (read_battery_info(line, sizeof(line)) && strlen(line) != 0)
-        printf("%s", line);
 }
 
 void session_info(session *sessions, int session_cur, int count)

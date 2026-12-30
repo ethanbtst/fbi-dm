@@ -6,14 +6,18 @@ CDIR = src
 IDIR = include
 BDIR = build
 
-CFLAGS := -Wall -Wextra -I$(IDIR) -pthread -O3 
-DEBUG_FLAGS := -Wall -Wextra -g -pthread
-LDLIBS := -lm -lpam
+CFLAGS := -Wall -Wextra -I$(IDIR) -I/usr/include/libdrm -pthread -O3 
+DEBUG_FLAGS := -Wall -Wextra -I/usr/include/libdrm -g -pthread
+LDLIBS := -lm -lpam -ldrm
 
 TARGET = fbi-dm
 DEPS = $(wildcard $(IDIR)/*.h)
 SRCS = $(wildcard $(CDIR)/*.c)
 OBJS = $(SRCS:$(CDIR)/%.c=$(BDIR)/%.o)
+
+# Auto-generated header dependencies (-MMD -MP), so touching a header
+# only rebuilds the objects that actually include it.
+DEPFILES = $(OBJS:.o=.d)
 
 all: $(TARGET)
 
@@ -22,9 +26,13 @@ all: $(TARGET)
 $(TARGET): $(OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-$(BDIR)/%.o: $(CDIR)/%.c $(DEPS)
+$(BDIR)/%.o: $(CDIR)/%.c | $(BDIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+
+$(BDIR):
 	mkdir -p $(BDIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+-include $(DEPFILES)
 
 debug:
 	$(MAKE) clean
