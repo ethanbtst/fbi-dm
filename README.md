@@ -49,30 +49,41 @@ system (if enabled when building the kernel). The big image will be
 your distro's logo if its there.
 
 The spinning image is disabled by default. If enabled, it would
-make one rotation every 4 seconds at 24 fps (framebuffer drawing
+make one rotation every 4 seconds at 50 fps (framebuffer drawing
 is slow).
 
-Config options: 
+Config options:
 ```
-small_pic       = path to image
-big_pic         = distro or path to image
-small_max_h     = maximum small image height in pixels
-small_max_w     = maximum small image width in pixels
-big_max_h       = maximum big image height in pixels
-big_max_w       = maximum big image width in pixels
-spin            = bool
-rotation_period = seconds per full rotation
+# Images
+small_pic        = path to image (default: /etc/fbi-dm/img/linux_logo.png)
+big_pic          = "distro" or path to image (default: distro)
+small_max_h      = maximum small image height in pixels (default: 80)
+small_max_w      = maximum small image width in pixels (default: 80)
+big_max_h        = maximum big image height in pixels (default: 200)
+big_max_w        = maximum big image width in pixels (default: 200)
+spin             = true/false, spin the big image (default: false)
+rotation_period  = seconds per full rotation (default: 4)
 
-top_text        = string
-hostname        = bool
-kernel          = bool
-date            = strftime format
-time            = strftime format
-battery         = bool
-brightness      = bool
+# Information
+top_text         = string shown above the info block (default: "Welcome!")
+hostname         = true/false, show hostname (default: true)
+kernel           = true/false, show kernel version (default: true)
+date             = strftime format for the date (default: "%A %B %d, %Y")
+time             = strftime format for the time (default: "%R:%S")
+battery          = true/false, show battery status (default: false)
+brightness       = true/false, show brightness (default: false)
 
-timeout         = seconds of inactivity before blanking monitors
+# Other
+timeout          = seconds of inactivity before blanking monitors, 0 to disable (default: 180)
+backend          = "fbdev" or "drm" (default: fbdev)
+fps              = target frames per second, 1-1000 (default: 50)
 ```
 
-## Todo
-- Try using DRM for KMSCON support?
+### Backends
+
+fbi-dm supports two display backends:
+
+- **fbdev** (default): Uses the legacy framebuffer device (`/dev/fb0`)
+- **drm**: Uses the modern DRM/KMS (Direct Rendering Manager / Kernel Mode Setting) API (`/dev/dri/card0`). Better for systems without framebuffer support or when you want more control over display modes.
+
+To use DRM/KMS, set `backend = drm` in your config file.
